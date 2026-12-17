@@ -1,0 +1,54 @@
+name: Build WebView APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-webview-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android wrapper project
+        run: flutter create --platforms=android --project-name student_risk_webview app
+      - name: Add WebView app source
+        run: |
+          cp mobile/pubspec.yaml app/pubspec.yaml
+          cp mobile/lib/main.dart app/lib/main.dart
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path('app/android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text()
+          permission = '<uses-permission android:name="android.permission.INTERNET" />'
+          if permission not in text:
+              text = text.replace('</manifest>', '    ' + permission + '\n</manifest>', 1)
+              manifest.write_text(text)
+          PY
+      - name: Build release APK
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build apk --release --dart-define=SITE_URL=https://gptpaid26-droid.github.io/student-dropout-risk-demo/
+      - name: Save APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-risk-webview-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
